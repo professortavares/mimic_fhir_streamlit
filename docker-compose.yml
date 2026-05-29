@@ -1,0 +1,50 @@
+version: '3.9'
+
+services:
+  streamlit:
+    build: .
+    container_name: clinical-dashboard
+    ports:
+      - "8501:8501"
+    environment:
+      - POSTGRES_HOST=${POSTGRES_HOST:-localhost}
+      - POSTGRES_PORT=${POSTGRES_PORT:-5432}
+      - POSTGRES_DB=${POSTGRES_DB:-mimic}
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-password}
+      - POSTGRES_SCHEMA=${POSTGRES_SCHEMA:-public}
+    env_file:
+      - .env
+    volumes:
+      - ./src:/app/src
+      - ./app.py:/app/app.py
+    depends_on:
+      - postgres
+    networks:
+      - clinical-network
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres-clinical
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-mimic}
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - clinical-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  clinical-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
