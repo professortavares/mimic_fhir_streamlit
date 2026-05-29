@@ -28,7 +28,7 @@ def get_connection():
         conn = psycopg.connect(
             host=config['host'],
             port=config['port'],
-            database=config['database'],
+            dbname=config['database'],
             user=config['user'],
             password=config['password'],
         )
@@ -36,11 +36,14 @@ def get_connection():
         return conn
     except psycopg.Error as e:
         logger.error(f"Database connection failed: {type(e).__name__}")
+        logger.error(f"Error details: {str(e)}")
+        logger.error(f"Config: host={config['host']}, port={config['port']}, db={config['database']}, user={config['user']}")
         raise DatabaseError(
             "Não foi possível conectar ao banco de dados. Tente novamente em alguns instantes."
         ) from e
     except Exception as e:
         logger.error(f"Unexpected error connecting to database: {e}")
+        logger.error(f"Error type: {type(e).__name__}")
         raise DatabaseError(
             "Erro inesperado ao conectar ao banco de dados. Entre em contato com o suporte."
         ) from e
