@@ -8,6 +8,16 @@
 
 **Input**: Build a Streamlit web system for querying clinical patient information from an existing PostgreSQL database, supporting patient lookup by identifier, retrieval of patient demographics, encounters, diagnoses, and procedures with read-only access, error handling, and Docker deployment.
 
+## Clarifications
+
+### Session 2026-05-29
+
+- Q1: Patient summary fields → A: Full FHIR standard (Nome, Data Nascimento, Gênero, Raça, Estado Civil, Idioma, Organização)
+- Q2: Encounter relationship for diagnoses/procedures → A: Grouped by encounter (sub-sections under each encounter)
+- Q3: Date display format → A: Brazilian format (DD/MM/YYYY)
+- Q4: Null value handling → A: Display "N/A" or "Não informado" for null fields
+- Q5: CSV export data scope → A: Export all columns including patient identifiers (complete data set)
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Search and View Patient Summary (Priority: P1)
@@ -20,7 +30,7 @@ A clinical user opens the dashboard and needs to quickly find a patient by their
 
 **Acceptance Scenarios**:
 
-1. **Given** the dashboard is loaded with an empty search field, **When** user enters a valid patient identifier, **Then** system displays patient name, date of birth, gender, race, marital status, and language preference in a clear summary card.
+1. **Given** the dashboard is loaded with an empty search field, **When** user enters a valid patient identifier, **Then** system displays a patient summary card with: full name (nome_familia), date of birth (data_nascimento) in DD/MM/YYYY format, gender (genero), race (raca), marital status (estado_civil), language (idioma), and organization (organizacao_id). Missing fields display "N/A".
 2. **Given** a patient has been found, **When** user updates the search field and clicks "Search Again", **Then** the display refreshes with the new patient's data.
 3. **Given** user searches for a non-existent patient identifier, **When** search is submitted, **Then** system displays "Patient not found" message without exposing database details.
 4. **Given** database connection fails during search, **When** user attempts to search, **Then** system displays a user-friendly error message such as "Unable to connect to database. Please try again later." without revealing connection strings or technical details.
@@ -38,8 +48,8 @@ After finding a patient, the clinical user needs to see a complete medical histo
 **Acceptance Scenarios**:
 
 1. **Given** a patient with multiple encounters has been found, **When** the encounters section is displayed, **Then** encounters are listed in a table ordered by start date (most recent first) with columns: encounter type, class, start date, end date, and status.
-2. **Given** a patient with diagnoses is displayed, **When** the diagnoses section is shown, **Then** diagnoses are listed with code, display name, and associated encounter (if available) in a table format.
-3. **Given** a patient with procedures is displayed, **When** the procedures section is shown, **Then** procedures are listed ordered by performed date (most recent first) with columns: code, display name, status, and date.
+2. **Given** a patient with diagnoses is displayed, **When** the diagnoses section is shown, **Then** diagnoses are grouped and displayed as sub-sections under each associated encounter. Each subsection lists diagnoses with: code (code_value), display name (code_display), and code system (code_system). Diagnoses without an associated encounter are displayed in a separate "Not Associated to Encounter" section. Dates display in DD/MM/YYYY format; null fields show "N/A".
+3. **Given** a patient with procedures is displayed, **When** the procedures section is shown, **Then** procedures are grouped and displayed as sub-sections under each associated encounter. Each subsection lists procedures ordered by performed date (most recent first) with columns: code (code_value), display name (code_display), status (status), and performed date (performed_date_time) in DD/MM/YYYY format. Procedures without an associated encounter are displayed in a separate "Not Associated to Encounter" section. Null fields show "N/A".
 4. **Given** the patient data sections are displayed, **When** user views the dashboard, **Then** counter badges show the total number of encounters, diagnoses, and procedures.
 5. **Given** a patient has no encounters, diagnoses, or procedures, **When** those sections are displayed, **Then** system shows "No records" message instead of empty tables.
 
@@ -55,32 +65,35 @@ A clinical user may need to extract patient data for external reporting, researc
 
 **Acceptance Scenarios**:
 
-1. **Given** patient encounters are displayed, **When** user clicks the CSV export button for encounters, **Then** system downloads a CSV file with encounter data (all columns visible in table).
-2. **Given** export is initiated, **When** CSV file is generated, **Then** file naming includes patient identifier and export date (e.g., `patient_ABC123_encounters_2026-05-29.csv`).
-3. **Given** user exports multiple tables, **When** exports are generated, **Then** each table is in a separate file with appropriate naming.
+1. **Given** patient encounters are displayed, **When** user clicks the CSV export button for encounters, **Then** system downloads a CSV file with all encounter columns visible in table (including paciente_id for traceability). File includes patient identifier (paciente_id) in all exported records. Dates in CSV use DD/MM/YYYY format. Null fields in CSV display as empty cells.
+2. **Given** export is initiated, **When** CSV file is generated, **Then** file naming includes patient identifier and export date (e.g., `patient_ABC123_encounters_2026-05-29.csv`). Exported files include all patient identifying information (name, ID, organization) for complete data lineage.
+3. **Given** user exports diagnoses or procedures, **When** exports are generated, **Then** each table is exported to a separate CSV file with all columns (including paciente_id, encontro_id when available). Each file includes complete patient demographic information in first row or header comments for traceability.
 
 ---
 
 ### Edge Cases
 
-- What happens when a patient identifier contains special characters (spaces, hyphens, punctuation)?
-- How does the system handle very large result sets (patients with hundreds of encounters/diagnoses/procedures)?
-- What happens if the database returns null values for optional fields (e.g., marital status, language)?
-- How does the system handle simultaneous user searches (concurrent requests)?
-- What happens if the .env file is missing or incomplete?
+- **Multiple patients with same identifier**: If the database contains multiple `pacientes` records with identical `identificador`, system MUST display error and prevent data display (see FR-017).
+- **Special characters in identifier**: Patient identifier search accepts special characters (spaces, hyphens, punctuation) and passes them as-is via parameterized queries (exact match, no wildcards).
+- **Null/missing demographic fields**: All null fields display as "N/A" or "Não informado" (see FR-016). Empty string vs. NULL in database are treated identically (both show "N/A").
+- **Very large result sets**: Patients with hundreds of encounters/diagnoses/procedures are displayed in full (no pagination required for v1). UI responsiveness at large data volumes is acceptable if <3 seconds load time (SC-002).
+- **Encounters with no diagnoses/procedures**: Encounter sub-sections appear but show "No diagnoses" or "No procedures" messages; empty sections are still displayed to indicate the absence rather than omitting them.
+- **Date display edge cases**: Dates with missing time components (NULL for time fields) display as DD/MM/YYYY (date only). Dates in the future or very far in past (e.g., data entry errors) are displayed as-is without validation or correction.
+- **Concurrent user searches**: Multiple users can search independently without interference. Session/state is isolated per browser session (Streamlit default). No shared global state between users.
+- **Missing or incomplete .env file**: System MUST fail at startup with clear error message listing which variables are missing (see FR-011).
 
 ## Requirements
 
 ### Functional Requirements
 
-- **FR-001**: System MUST search for patients using exact match on `pacientes.identificador` field.
-- **FR-002**: System MUST display patient demographics: full name, date of birth, gender, race, marital status, language, and organization.
-- **FR-003**: System MUST retrieve and display all encounters for the found patient, ordered by start date descending.
-- **FR-004**: System MUST retrieve and display all diagnoses/conditions for the found patient, with optional grouping/filtering by associated encounter.
-- **FR-005**: System MUST retrieve and display all procedures for the found patient, ordered by performed date descending.
+- **FR-001**: System MUST search for patients using exact match on `pacientes.identificador` field. If multiple patients exist with the same identifier, system MUST display an error message: "Multiple records found for this identifier. Please contact system administrator." and not proceed with display.
+- **FR-002**: System MUST display patient demographics in a summary card: full name (nome_familia), date of birth (data_nascimento) in DD/MM/YYYY format, gender (genero), race (raca), marital status (estado_civil), language (idioma), and organization (organizacao_id). All null/missing fields MUST display as "N/A".
+- **FR-003**: System MUST retrieve and display all encounters for the found patient, ordered by start date (periodo_inicio) descending. Dates MUST be displayed in DD/MM/YYYY format. Table columns: encounter type (tipo), class (classe), start date (periodo_inicio), end date (periodo_fim), status. Null fields MUST display as "N/A".
+- **FR-004**: System MUST retrieve and display all diagnoses/conditions grouped by associated encounter. Within each encounter sub-section, diagnoses MUST be listed with: code (code_value), display name (code_display), code system (code_system). Diagnoses without an associated encounter MUST appear in a separate "Not Associated to Encounter" section. Null fields MUST display as "N/A".
+- **FR-005**: System MUST retrieve and display all procedures grouped by associated encounter, ordered by performed date (performed_date_time) descending within each group. Within each encounter sub-section, procedures MUST display: code (code_value), display name (code_display), status (status), performed date (performed_date_time) in DD/MM/YYYY format. Procedures without an associated encounter MUST appear in a separate "Not Associated to Encounter" section. Null fields MUST display as "N/A".
 - **FR-006**: System MUST display counter badges showing total number of encounters, diagnoses, and procedures.
 - **FR-007**: System MUST allow users to initiate a new search (clear current results and return to search input).
-- **FR-008**: System MUST provide CSV export functionality for encounters, diagnoses, and procedures tables.
+- **FR-008**: System MUST provide CSV export functionality for encounters, diagnoses, and procedures. Exported CSV files MUST include all data visible in the UI tables, including patient identifiers (pacientes.identificador, pacientes.nome_familia, pacientes.id) for complete data lineage and traceability. Dates in CSV MUST use DD/MM/YYYY format. Null fields in CSV MUST be represented as empty cells. Each export file MUST be named: `patient_<identificador>_<table_type>_<export_date>.csv` (e.g., `patient_ABC123_encounters_2026-05-29.csv`).
 - **FR-009**: System MUST handle "patient not found" scenario with a clear, user-friendly message.
 - **FR-010**: System MUST handle database connection errors gracefully without exposing credentials, SQL, or internal error details.
 - **FR-011**: System MUST handle missing or incomplete environment variables with clear startup errors.
@@ -88,6 +101,14 @@ A clinical user may need to extract patient data for external reporting, researc
 - **FR-013**: System MUST NOT create, alter, or delete any database tables; read-only access only.
 - **FR-014**: System MUST NOT log patient PII (identifiable information); errors and logs must exclude names, identifiers, dates of birth, and medical record numbers.
 - **FR-015**: Credentials (database connection strings, passwords, API keys) MUST NOT appear in code, logs, or UI error messages.
+- **FR-016**: System MUST consistently display null or missing values across all tables and summaries as "N/A" or "Não informado" (Portuguese for "Not informed"). This applies to all demographic, encounter, diagnosis, and procedure fields.
+- **FR-017**: System MUST handle the edge case where multiple patients share the same `pacientes.identificador` value by displaying an error: "Multiple records found for this identifier. Please contact system administrator." and preventing data display until the issue is resolved.
+- **FR-018**: System MUST display specific, user-friendly error messages for the following scenarios without exposing SQL, connection strings, or stack traces:
+  - Patient not found: "Paciente não encontrado. Verifique o identificador e tente novamente." (Patient not found. Please verify the identifier and try again.)
+  - Database connection error: "Não foi possível conectar ao banco de dados. Tente novamente em alguns instantes." (Unable to connect to the database. Please try again in a few moments.)
+  - Missing environment variables at startup: "Erro de configuração: [VARIABLE_NAME] não foi definido. Verifique o arquivo .env." (Configuration error: [VARIABLE_NAME] is not set. Check your .env file.)
+  - Multiple records error: "Múltiplos registros encontrados para este identificador. Entre em contato com o administrador do sistema." (Multiple records found for this identifier. Please contact the system administrator.)
+  - Timeout during search: "A busca levou muito tempo. Tente novamente ou entre em contato com o suporte." (The search took too long. Please try again or contact support.)
 
 ### Key Entities
 
