@@ -93,25 +93,35 @@ A read-only Streamlit web dashboard for clinical staff to search and view patien
 
 - Docker Engine 20+
 - Docker Compose 1.29+
+- PostgreSQL running externally (with MIMIC data already loaded)
 
 ### Quick Start
 
 1. **Create .env file**:
    ```bash
    cp .env.example .env
-   # Edit .env if needed (defaults work for Docker Compose)
+   # Edit .env with your PostgreSQL connection details
    ```
 
-2. **Start services**:
+2. **Configure .env**:
+   ```bash
+   # Example for external PostgreSQL
+   POSTGRES_HOST=postgres.example.com
+   POSTGRES_PORT=5432
+   POSTGRES_DB=mimic
+   POSTGRES_USER=postgres
+   POSTGRES_PASSWORD=your_password
+   POSTGRES_SCHEMA=public
+   ```
+
+3. **Start Streamlit service**:
    ```bash
    docker-compose up
    ```
 
    App accessible at `http://localhost:8501`
 
-   PostgreSQL available at `localhost:5432`
-
-3. **Stop services**:
+4. **Stop service**:
    ```bash
    docker-compose down
    ```
@@ -120,7 +130,6 @@ A read-only Streamlit web dashboard for clinical staff to search and view patien
 
 ```bash
 docker-compose logs -f streamlit
-docker-compose logs -f postgres
 ```
 
 ## Usage
