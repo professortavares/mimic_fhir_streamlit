@@ -3,8 +3,6 @@ import pytest
 import pandas as pd
 from unittest.mock import patch, MagicMock
 from src.ui import (
-    _convert_null_to_na,
-    _format_dates,
     display_patient_summary,
     display_counters,
     display_dataframe,
